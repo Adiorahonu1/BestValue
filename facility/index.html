@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Best Value · Facility Portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@700&display=swap">
+<link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+<div class="login-shell">
+  <div class="glow teal"></div>
+  <div class="glow gold"></div>
+
+  <div class="login-card-wrap">
+    <div class="login-card">
+      <div class="login-eyebrow">Facility Portal</div>
+      <h1 class="login-title" id="title">Welcome back</h1>
+      <p class="login-sub" id="sub">Sign in with the email Best Value has on file for your facility.</p>
+
+      <form id="form">
+        <div id="step-email">
+          <label class="field-label" for="email">EMAIL ADDRESS</label>
+          <input id="email" class="field-input" type="email" required placeholder="bookings@yourfacility.com" autocomplete="email">
+          <button id="send-btn" class="primary-btn" type="submit">
+            <span class="label">Send My Code</span>
+          </button>
+        </div>
+
+        <div id="step-code" hidden>
+          <label class="field-label" for="code">SIX DIGIT CODE</label>
+          <input id="code" class="field-input code-input" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code">
+          <button id="verify-btn" class="primary-btn" type="submit">
+            <span class="label">Verify &amp; Continue</span>
+          </button>
+          <button id="back-btn" class="link-btn" type="button">Use a different email</button>
+        </div>
+      </form>
+
+      <div id="error" class="error-msg" hidden></div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import {
+    sendMagicCode,
+    verifyMagicCode,
+    writeSession,
+    readSession,
+  } from "/admin/admin.js";
+  import { apiList } from "/facility/facility.js";
+
+  const form = document.getElementById("form");
+  const stepEmail = document.getElementById("step-email");
+  const stepCode = document.getElementById("step-code");
+  const emailInput = document.getElementById("email");
+  const codeInput = document.getElementById("code");
+  const sendBtn = document.getElementById("send-btn");
+  const verifyBtn = document.getElementById("verify-btn");
+  const backBtn = document.getElementById("back-btn");
+  const errorEl = document.getElementById("error");
+  const titleEl = document.getElementById("title");
+  const subEl = document.getElementById("sub");
+
+  let stage = "email";
+
+  (async () => {
+    const s = readSession();
+    if (s?.token) {
+      try {
+        await apiList("whoami");
+        location.replace("/facility/dashboard.html");
+      } catch {
+        /* not authorized — stay on login */
+      }
+    }
+  })();
+
+  function setBusy(btn, busy, busyLabel) {
+    btn.disabled = busy;
+    const label = btn.querySelector(".label");
+    if (busy) {
+      label.textContent = busyLabel || "Working…";
+      if (!btn.querySelector(".spinner")) {
+        const s = document.createElement("span");
+        s.className = "spinner";
+        btn.insertBefore(s, label);
+      }
+    } else {
+      label.textContent = stage === "email" ? "Send My Code" : "Verify & Continue";
+      const s = btn.querySelector(".spinner");
+      if (s) s.remove();
+    }
+  }
+  function showError(msg) { errorEl.textContent = msg; errorEl.hidden = false; }
+  function clearError() { errorEl.hidden = true; }
+  function setStage(next) {
+    stage = next;
+    clearError();
+    if (next === "email") {
+      stepEmail.hidden = false;
+      stepCode.hidden = true;
+      titleEl.textContent = "Welcome back";
+      subEl.textContent = "Sign in with the email Best Value has on file for your facility.";
+    } else {
+      stepEmail.hidden = true;
+      stepCode.hidden = false;
+      titleEl.textContent = "Check your email";
+      subEl.innerHTML = `We sent a 6 digit code to <b>${emailInput.value}</b>.`;
+      setTimeout(() => codeInput.focus(), 100);
+    }
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    clearError();
+    if (stage === "email") {
+      const email = emailInput.value.trim().toLowerCase();
+      if (!email.includes("@")) return showError("Please enter a valid email.");
+      try {
+        setBusy(sendBtn, true, "Sending…");
+        await sendMagicCode(email);
+        setStage("code");
+      } catch (err) {
+        showError(err.message || "Could not send code.");
+      } finally {
+        setBusy(sendBtn, false);
+      }
+    } else {
+      const email = emailInput.value.trim().toLowerCase();
+      const code = codeInput.value.trim();
+      if (code.length < 6) return showError("Enter the 6 digit code.");
+      try {
+        setBusy(verifyBtn, true, "Verifying…");
+        const result = await verifyMagicCode(email, code);
+        const refreshToken = result?.user?.refresh_token;
+        if (!refreshToken) throw new Error("No session token returned.");
+        writeSession({ token: refreshToken, email });
+        await apiList("whoami");
+        location.replace("/facility/dashboard.html");
+      } catch (err) {
+        showError(err.message || "Verification failed.");
+        setBusy(verifyBtn, false);
+      }
+    }
+  });
+
+  codeInput.addEventListener("input", (e) => {
+    e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6);
+  });
+
+  backBtn.addEventListener("click", () => {
+    codeInput.value = "";
+    setStage("email");
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+[build]
+  publish = "."
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/api/apply"
+  to = "/.netlify/functions/apply"
+  status = 200
+
+[[redirects]]
+  from = "/api/admin/list"
+  to = "/.netlify/functions/admin-list"
+  status = 200
+
+[[redirects]]
+  from = "/api/admin/action"
+  to = "/.netlify/functions/admin-action"
+  status = 200
+
+[[redirects]]
+  from = "/api/facility/list"
+  to = "/.netlify/functions/facility-list"
+  status = 200
+
+[[redirects]]
+  from = "/api/facility/action"
+  to = "/.netlify/functions/facility-action"
+  status = 200
+
+[[redirects]]
+  from = "/admin"
+  to = "/admin/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/facility"
+  to = "/facility/index.html"
+  status = 200
+
+[functions]
+  node_bundler = "esbuild"

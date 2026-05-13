@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Best Value Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@700&display=swap">
+<link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">B</div>
+      <div>
+        <div class="brand-name">Best Value</div>
+        <span class="brand-sub">Admin Console</span>
+      </div>
+    </div>
+    <div class="user-tag">
+      <span class="user-dot"></span>
+      <span id="user-email">…</span>
+    </div>
+    <button id="sign-out" class="sign-out">Sign out</button>
+  </header>
+
+  <div class="body">
+    <aside class="sidebar">
+      <button class="nav-btn active" data-tab="applications">
+        Applications
+        <span class="nav-count" id="count-applications">0</span>
+      </button>
+      <button class="nav-btn" data-tab="shifts">
+        Shifts
+        <span class="nav-count" id="count-shifts">0</span>
+      </button>
+      <button class="nav-btn" data-tab="facilities">
+        Facilities
+        <span class="nav-count" id="count-facilities">0</span>
+      </button>
+    </aside>
+
+    <main class="main">
+
+      <!-- ── Applications tab ── -->
+      <section id="tab-applications" class="tab">
+        <div class="page-head">
+          <div>
+            <div class="page-eyebrow">Inbox</div>
+            <h1 class="page-title">Pending applications</h1>
+          </div>
+          <div class="page-actions">
+            <select id="app-filter" class="btn btn-secondary">
+              <option value="pending" selected>Pending</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Rejected</option>
+            </select>
+            <button class="btn btn-secondary" data-reload="applications">Refresh</button>
+          </div>
+        </div>
+        <div id="applications-list" class="card"></div>
+      </section>
+
+      <!-- ── Shifts tab ── -->
+      <section id="tab-shifts" class="tab" hidden>
+        <div class="page-head">
+          <div>
+            <div class="page-eyebrow">Roster</div>
+            <h1 class="page-title">Live shifts</h1>
+          </div>
+          <div class="page-actions">
+            <button class="btn btn-secondary" data-reload="shifts">Refresh</button>
+            <button id="new-shift-btn" class="btn btn-primary">+ New Shift</button>
+          </div>
+        </div>
+        <div id="shifts-list" class="card"></div>
+      </section>
+
+      <!-- ── Facilities tab ── -->
+      <section id="tab-facilities" class="tab" hidden>
+        <div class="page-head">
+          <div>
+            <div class="page-eyebrow">Network</div>
+            <h1 class="page-title">Facilities</h1>
+          </div>
+          <div class="page-actions">
+            <button class="btn btn-secondary" data-reload="facilities">Refresh</button>
+            <button id="new-facility-btn" class="btn btn-primary">+ Add Facility</button>
+          </div>
+        </div>
+        <div id="facilities-list" class="card"></div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<!-- ── Shift modal ── -->
+<div id="shift-modal" class="modal-bg" hidden>
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">Post a new shift</div>
+      <button class="modal-close" data-close>×</button>
+    </div>
+    <div class="modal-body">
+      <form id="shift-form" class="form-grid">
+        <div class="full">
+          <label for="shift-facility">Facility</label>
+          <select id="shift-facility" required></select>
+        </div>
+        <div>
+          <label for="shift-date">Date</label>
+          <input id="shift-date" type="date" required>
+        </div>
+        <div>
+          <label for="shift-rate">Hourly Rate ($)</label>
+          <input id="shift-rate" type="number" min="15" max="80" step="0.5" required>
+        </div>
+        <div>
+          <label for="shift-start">Start time</label>
+          <input id="shift-start" type="time" required>
+        </div>
+        <div>
+          <label for="shift-end">End time</label>
+          <input id="shift-end" type="time" required>
+        </div>
+        <div class="full">
+          <label for="shift-notes">Notes (optional)</label>
+          <textarea id="shift-notes" placeholder="e.g. Memory care unit, two CNAs already on shift"></textarea>
+        </div>
+        <div id="shift-error" class="error-msg full" hidden></div>
+      </form>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" data-close>Cancel</button>
+      <button id="shift-save" class="btn btn-primary">Post shift</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Documents modal ── -->
+<div id="docs-modal" class="modal-bg" hidden>
+  <div class="modal modal-wide">
+    <div class="modal-head">
+      <div class="modal-title" id="docs-modal-title">Uploaded documents</div>
+      <button class="modal-close" data-close>×</button>
+    </div>
+    <div class="modal-body" id="docs-modal-body"></div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" data-close>Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Facility modal ── -->
+<div id="facility-modal" class="modal-bg" hidden>
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">Add facility</div>
+      <button class="modal-close" data-close>×</button>
+    </div>
+    <div class="modal-body">
+      <form id="facility-form" class="form-grid">
+        <div class="full">
+          <label for="fac-name">Facility name</label>
+          <input id="fac-name" type="text" required placeholder="Sunrise Care Center">
+        </div>
+        <div class="full">
+          <label for="fac-address">Street address</label>
+          <input id="fac-address" type="text" required placeholder="1240 Sunset Blvd">
+        </div>
+        <div>
+          <label for="fac-city">City</label>
+          <input id="fac-city" type="text" required placeholder="Los Angeles">
+        </div>
+        <div>
+          <label for="fac-state">State</label>
+          <input id="fac-state" type="text" required maxlength="2" placeholder="CA">
+        </div>
+        <div>
+          <label for="fac-contact">Contact name</label>
+          <input id="fac-contact" type="text" required placeholder="Pat Nguyen">
+        </div>
+        <div>
+          <label for="fac-phone">Contact phone</label>
+          <input id="fac-phone" type="tel" required placeholder="555-201-0144">
+        </div>
+        <div class="full">
+          <label for="fac-email">Contact email <span style="color:#8A96A3; font-weight:500; letter-spacing:0; text-transform:none;">(login for the facility portal)</span></label>
+          <input id="fac-email" type="email" required placeholder="bookings@sunrisecare.com">
+        </div>
+        <div id="fac-error" class="error-msg full" hidden></div>
+      </form>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" data-close>Cancel</button>
+      <button id="fac-save" class="btn btn-primary">Add facility</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import {
+    readSession,
+    clearSession,
+    apiList,
+    apiAction,
+    fmtDate,
+    fmtTime12,
+    durationHours,
+    escapeHtml,
+  } from "/admin/admin.js";
+
+  // Auth gate
+  const session = readSession();
+  if (!session?.token) location.replace("/admin/");
+
+  let facilities = [];
+  let currentAppStatus = "pending";
+  let profilesById = {};
+  let editingFacilityId = null;
+
+  // Render helpers
+  const DOC_LABELS = {
+    resume: "Resume",
+    cnaCert: "CNA Cert",
+    driversLicense: "License",
+    ssn: "SSN",
+    bls: "BLS",
+    tb: "TB Test",
+    physical: "Physical",
+  };
+
+  function tabSwitch(name) {
+    document.querySelectorAll(".nav-btn").forEach((b) =>
+      b.classList.toggle("active", b.dataset.tab === name)
+    );
+    document.querySelectorAll(".tab").forEach((s) => {
+      s.hidden = s.id !== "tab-" + name;
+    });
+  }
+
+  document.querySelectorAll(".nav-btn").forEach((b) => {
+    b.addEventListener("click", () => tabSwitch(b.dataset.tab));
+  });
+
+  document.getElementById("sign-out").addEventListener("click", () => {
+    clearSession();
+    location.replace("/admin/");
+  });
+
+  document.querySelectorAll("[data-close]").forEach((el) =>
+    el.addEventListener("click", () => {
+      el.closest(".modal-bg").hidden = true;
+    })
+  );
+
+  document.querySelectorAll("[data-reload]").forEach((el) =>
+    el.addEventListener("click", () => loadTab(el.dataset.reload))
+  );
+
+  document.getElementById("app-filter").addEventListener("change", (e) => {
+    currentAppStatus = e.target.value;
+    loadApplications();
+  });
+
+  document.getElementById("new-shift-btn").addEventListener("click", () => {
+    document.getElementById("shift-form").reset();
+    document.getElementById("shift-error").hidden = true;
+    document.getElementById("shift-date").valueAsDate = new Date(Date.now() + 86400000);
+    document.getElementById("shift-modal").hidden = false;
+  });
+
+  function openFacilityModal(facility) {
+    document.getElementById("facility-form").reset();
+    document.getElementById("fac-error").hidden = true;
+    if (facility) {
+      editingFacilityId = facility.id;
+      document.querySelector("#facility-modal .modal-title").textContent = "Edit facility";
+      document.getElementById("fac-save").textContent = "Save changes";
+      document.getElementById("fac-name").value = facility.name || "";
+      document.getElementById("fac-address").value = facility.addressLine || "";
+      document.getElementById("fac-city").value = facility.city || "";
+      document.getElementById("fac-state").value = facility.state || "";
+      document.getElementById("fac-contact").value = facility.contactName || "";
+      document.getElementById("fac-phone").value = facility.contactPhone || "";
+      document.getElementById("fac-email").value = facility.contactEmail || "";
+    } else {
+      editingFacilityId = null;
+      document.querySelector("#facility-modal .modal-title").textContent = "Add facility";
+      document.getElementById("fac-save").textContent = "Add facility";
+    }
+    document.getElementById("facility-modal").hidden = false;
+  }
+
+  document.getElementById("new-facility-btn").addEventListener("click", () => openFacilityModal(null));
+
+  document.getElementById("shift-save").addEventListener("click", async (e) => {
+    const errEl = document.getElementById("shift-error");
+    errEl.hidden = true;
+    const payload = {
+      facilityId: document.getElementById("shift-facility").value,
+      date: document.getElementById("shift-date").value,
+      startTime: document.getElementById("shift-start").value,
+      endTime: document.getElementById("shift-end").value,
+      hourlyRate: parseFloat(document.getElementById("shift-rate").value),
+      notes: document.getElementById("shift-notes").value.trim() || undefined,
+    };
+    if (!payload.facilityId || !payload.date || !payload.startTime || !payload.endTime || !payload.hourlyRate) {
+      errEl.textContent = "All fields except notes are required.";
+      errEl.hidden = false;
+      return;
+    }
+    try {
+      e.target.disabled = true;
+      await apiAction("createShift", payload);
+      document.getElementById("shift-modal").hidden = true;
+      await loadShifts();
+      tabSwitch("shifts");
+    } catch (err) {
+      errEl.textContent = err.message;
+      errEl.hidden = false;
+    } finally {
+      e.target.disabled = false;
+    }
+  });
+
+  document.getElementById("fac-save").addEventListener("click", async (e) => {
+    const errEl = document.getElementById("fac-error");
+    errEl.hidden = true;
+    const payload = {
+      name: document.getElementById("fac-name").value.trim(),
+      addressLine: document.getElementById("fac-address").value.trim(),
+      city: document.getElementById("fac-city").value.trim(),
+      state: document.getElementById("fac-state").value.trim().toUpperCase(),
+      contactName: document.getElementById("fac-contact").value.trim(),
+      contactPhone: document.getElementById("fac-phone").value.trim(),
+      contactEmail: document.getElementById("fac-email").value.trim().toLowerCase(),
+    };
+    if (Object.values(payload).some((v) => !v)) {
+      errEl.textContent = "All fields are required.";
+      errEl.hidden = false;
+      return;
+    }
+    try {
+      e.target.disabled = true;
+      if (editingFacilityId) {
+        await apiAction("updateFacility", { facilityId: editingFacilityId, patch: payload });
+      } else {
+        await apiAction("createFacility", payload);
+      }
+      document.getElementById("facility-modal").hidden = true;
+      await loadFacilities();
+      tabSwitch("facilities");
+    } catch (err) {
+      errEl.textContent = err.message;
+      errEl.hidden = false;
+    } finally {
+      e.target.disabled = false;
+    }
+  });
+
+  // ── Loaders ──
+  async function loadApplications() {
+    const el = document.getElementById("applications-list");
+    el.innerHTML = `<div class="empty"><div class="empty-text">Loading…</div></div>`;
+    try {
+      const { profiles } = await apiList("applications", { status: currentAppStatus });
+      profilesById = Object.fromEntries(profiles.map((p) => [p.id, p]));
+      document.getElementById("count-applications").textContent =
+        currentAppStatus === "pending" ? profiles.length : "";
+      if (!profiles.length) {
+        el.innerHTML = `
+          <div class="empty">
+            <div class="empty-icon">📥</div>
+            <div class="empty-title">No ${currentAppStatus} applications</div>
+            <div class="empty-text">New applications will land here automatically.</div>
+          </div>`;
+        return;
+      }
+      el.innerHTML = profiles
+        .map((p) => {
+          const initials = (p.firstName?.[0] || "") + (p.lastName?.[0] || "");
+          const docCount = (p.documents || []).length;
+          const docBtn = docCount
+            ? `<button class="btn btn-secondary" data-docs="${p.id}">📎 View ${docCount} document${docCount === 1 ? "" : "s"}</button>`
+            : `<span class="tag tag-rejected">No documents</span>`;
+          const actions =
+            p.status === "pending"
+              ? `<button class="btn btn-primary" data-approve="${p.id}">Approve</button>
+                 <button class="btn btn-danger" data-reject="${p.id}">Reject</button>`
+              : `<span class="tag tag-${p.status}">${p.status}</span>`;
+          return `
+            <div class="row" data-row data-profile-id="${p.id}">
+              <div class="row-icon">${escapeHtml(initials.toUpperCase() || "BV")}</div>
+              <div class="row-body">
+                <div class="row-title">${escapeHtml(p.firstName + " " + p.lastName)} · ${escapeHtml(p.userEmail || "—")}</div>
+                <div class="row-meta">
+                  <span>📞 <b>${escapeHtml(p.phone || "—")}</b></span>
+                  <span>📍 <b>${escapeHtml(p.city || "—")}, ${escapeHtml(p.certState || "—")}</b></span>
+                  <span>⏱ <b>${escapeHtml(p.yearsExperience || "—")} yrs</b></span>
+                  <span>📅 <b>${escapeHtml(p.hoursAvailable || "—")} hrs/wk</b></span>
+                  <span>${escapeHtml((p.availability || []).join(" · "))}</span>
+                </div>
+                <div class="doc-row">${docBtn}</div>
+              </div>
+              <div style="display:flex; gap:8px; align-items:center;">${actions}</div>
+            </div>`;
+        })
+        .join("");
+
+      el.querySelectorAll("[data-approve]").forEach((btn) =>
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
+          btn.textContent = "Approving…";
+          try {
+            await apiAction("approveProfile", { profileId: btn.dataset.approve });
+            await loadApplications();
+          } catch (err) {
+            alert(err.message);
+            btn.disabled = false;
+            btn.textContent = "Approve";
+          }
+        })
+      );
+      el.querySelectorAll("[data-reject]").forEach((btn) =>
+        btn.addEventListener("click", async () => {
+          if (!confirm("Reject this application?")) return;
+          btn.disabled = true;
+          btn.textContent = "Rejecting…";
+          try {
+            await apiAction("rejectProfile", { profileId: btn.dataset.reject });
+            await loadApplications();
+          } catch (err) {
+            alert(err.message);
+            btn.disabled = false;
+            btn.textContent = "Reject";
+          }
+        })
+      );
+      el.querySelectorAll("[data-docs]").forEach((btn) =>
+        btn.addEventListener("click", () => openDocsModal(btn.dataset.docs))
+      );
+    } catch (err) {
+      el.innerHTML = `<div class="empty"><div class="empty-text">Failed to load: ${escapeHtml(err.message)}</div></div>`;
+    }
+  }
+
+  function isImageUrl(url) {
+    return /\.(png|jpe?g|webp|gif|heic|heif)(\?|$)/i.test(url);
+  }
+  function isPdfUrl(url) {
+    return /\.pdf(\?|$)/i.test(url);
+  }
+  function fmtUploaded(ts) {
+    if (!ts) return "";
+    try {
+      return new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    } catch { return ""; }
+  }
+
+  function openDocsModal(profileId) {
+    const p = profilesById[profileId];
+    if (!p) return;
+    const docs = p.documents || [];
+    document.getElementById("docs-modal-title").textContent =
+      `${p.firstName} ${p.lastName} — uploaded documents`;
+    const body = document.getElementById("docs-modal-body");
+    if (!docs.length) {
+      body.innerHTML = `<div class="empty"><div class="empty-text">No documents on file.</div></div>`;
+    } else {
+      body.innerHTML = `<div class="doc-grid">${docs
+        .map((d) => {
+          const label = DOC_LABELS[d.type] || d.type;
+          const url = escapeHtml(d.url);
+          const uploaded = fmtUploaded(d.uploadedAt);
+          let preview;
+          if (isImageUrl(d.url)) {
+            preview = `<a href="${url}" target="_blank" rel="noopener" class="doc-preview"><img src="${url}" alt="${escapeHtml(label)}"></a>`;
+          } else if (isPdfUrl(d.url)) {
+            preview = `<iframe src="${url}#view=FitH&toolbar=0&navpanes=0" class="doc-preview doc-preview-pdf" title="${escapeHtml(label)}"></iframe>`;
+          } else {
+            preview = `<a href="${url}" target="_blank" rel="noopener" class="doc-preview doc-preview-file"><span>📎 File</span></a>`;
+          }
+          return `
+            <div class="doc-card">
+              ${preview}
+              <div class="doc-meta">
+                <div class="doc-label">${escapeHtml(label)}</div>
+                ${uploaded ? `<div class="doc-sub">Uploaded ${escapeHtml(uploaded)}</div>` : ""}
+                <a href="${url}" target="_blank" rel="noopener" class="doc-link">Open in new tab ↗</a>
+              </div>
+            </div>`;
+        })
+        .join("")}</div>`;
+    }
+    document.getElementById("docs-modal").hidden = false;
+  }
+
+  async function loadShifts() {
+    const el = document.getElementById("shifts-list");
+    el.innerHTML = `<div class="empty"><div class="empty-text">Loading…</div></div>`;
+    try {
+      const { shifts } = await apiList("shifts");
+      document.getElementById("count-shifts").textContent = shifts.length || "";
+      if (!shifts.length) {
+        el.innerHTML = `
+          <div class="empty">
+            <div class="empty-icon">⚡</div>
+            <div class="empty-title">No shifts yet</div>
+            <div class="empty-text">Click "+ New Shift" to post your first one.</div>
+          </div>`;
+        return;
+      }
+      el.innerHTML = shifts
+        .map((s) => {
+          const dur = durationHours(s.startTime, s.endTime);
+          const claimer = s.claimedByName
+            ? `<span>👤 <b>${escapeHtml(s.claimedByName)}</b></span>`
+            : "";
+          return `
+            <div class="row">
+              <div class="row-icon">${escapeHtml((s.facilityName || "F").slice(0, 1).toUpperCase())}</div>
+              <div class="row-body">
+                <div class="row-title">${escapeHtml(s.facilityName || "Facility")} · ${escapeHtml(fmtDate(s.date))}</div>
+                <div class="row-meta">
+                  <span>🕐 <b>${escapeHtml(fmtTime12(s.startTime))} – ${escapeHtml(fmtTime12(s.endTime))}</b> (${dur} hrs)</span>
+                  <span>💵 <b>$${s.hourlyRate}/hr</b></span>
+                  <span>📍 ${escapeHtml(s.facilityCity || "")}</span>
+                  ${claimer}
+                </div>
+              </div>
+              <span class="tag tag-${s.status}">${s.status}</span>
+              ${s.status === "open" ? `<button class="btn btn-danger" data-del-shift="${s.id}">Delete</button>` : ""}
+            </div>`;
+        })
+        .join("");
+
+      el.querySelectorAll("[data-del-shift]").forEach((btn) =>
+        btn.addEventListener("click", async () => {
+          if (!confirm("Delete this shift?")) return;
+          btn.disabled = true;
+          try {
+            await apiAction("deleteShift", { shiftId: btn.dataset.delShift });
+            await loadShifts();
+          } catch (err) {
+            alert(err.message);
+            btn.disabled = false;
+          }
+        })
+      );
+    } catch (err) {
+      el.innerHTML = `<div class="empty"><div class="empty-text">Failed to load: ${escapeHtml(err.message)}</div></div>`;
+    }
+  }
+
+  async function loadFacilities() {
+    const el = document.getElementById("facilities-list");
+    el.innerHTML = `<div class="empty"><div class="empty-text">Loading…</div></div>`;
+    try {
+      const { facilities: list } = await apiList("facilities");
+      facilities = list;
+      document.getElementById("count-facilities").textContent = list.length || "";
+      // Hydrate facility select inside shift modal
+      const sel = document.getElementById("shift-facility");
+      sel.innerHTML = list.length
+        ? list.map((f) => `<option value="${f.id}">${escapeHtml(f.name)} · ${escapeHtml(f.city)}</option>`).join("")
+        : `<option value="">(No facilities — add one first)</option>`;
+
+      if (!list.length) {
+        el.innerHTML = `
+          <div class="empty">
+            <div class="empty-icon">🏥</div>
+            <div class="empty-title">No facilities yet</div>
+            <div class="empty-text">Add a facility before you can post shifts.</div>
+          </div>`;
+        return;
+      }
+      el.innerHTML = list
+        .map(
+          (f) => `
+            <div class="row">
+              <div class="row-icon">${escapeHtml(f.name.slice(0, 1).toUpperCase())}</div>
+              <div class="row-body">
+                <div class="row-title">${escapeHtml(f.name)}</div>
+                <div class="row-meta">
+                  <span>📍 <b>${escapeHtml(f.addressLine)}, ${escapeHtml(f.city)}, ${escapeHtml(f.state)}</b></span>
+                  <span>👤 <b>${escapeHtml(f.contactName)}</b></span>
+                  <span>📞 <b>${escapeHtml(f.contactPhone)}</b></span>
+                  ${f.contactEmail
+                    ? `<span>✉️ <b>${escapeHtml(f.contactEmail)}</b></span>`
+                    : `<span style="color:#c5363a;font-weight:700;">✉️ No login email set</span>`}
+                </div>
+              </div>
+              <button class="btn btn-secondary" data-edit-fac="${f.id}">Edit</button>
+            </div>`
+        )
+        .join("");
+
+      el.querySelectorAll("[data-edit-fac]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          const fac = facilities.find((x) => x.id === btn.dataset.editFac);
+          if (fac) openFacilityModal(fac);
+        })
+      );
+    } catch (err) {
+      el.innerHTML = `<div class="empty"><div class="empty-text">Failed to load: ${escapeHtml(err.message)}</div></div>`;
+    }
+  }
+
+  function loadTab(name) {
+    if (name === "applications") return loadApplications();
+    if (name === "shifts") return loadShifts();
+    if (name === "facilities") return loadFacilities();
+  }
+
+  // Bootstrap
+  (async () => {
+    try {
+      const who = await apiList("whoami");
+      document.getElementById("user-email").textContent = who.email;
+    } catch {
+      clearSession();
+      location.replace("/admin/");
+      return;
+    }
+    await Promise.all([loadFacilities(), loadShifts(), loadApplications()]);
+  })();
+</script>
+</body>
+</html>

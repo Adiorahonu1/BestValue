@@ -1,0 +1,18 @@
+{
+  "name": "bestvalue-healthcare-site",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Marketing site + apply form for Best Value Healthcare Services",
+  "scripts": {
+    "dev": "netlify dev",
+    "deploy": "netlify deploy --prod"
+  },
+  "dependencies": {
+    "@instantdb/admin": "^0.21.27"
+  },
+  "devDependencies": {
+    "@netlify/functions": "^5.2.0",
+    "netlify-cli": "^26.0.1",
+    "tsx": "^4.21.0"
+  }
+}

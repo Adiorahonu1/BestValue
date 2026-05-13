@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Best Value · Facility Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@700&display=swap">
+<link rel="stylesheet" href="/admin/admin.css">
+<style>
+  .summary-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+  .summary-tile {
+    background: white;
+    border: 1px solid var(--border-soft);
+    border-radius: 16px;
+    padding: 18px 20px;
+    box-shadow: 0 4px 18px rgba(10,22,40,0.04);
+  }
+  .summary-tile .tile-label {
+    font-size: 11px;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    color: var(--text-mid);
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .summary-tile .tile-value {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 28px;
+    color: var(--navy);
+    letter-spacing: -0.5px;
+    line-height: 1.1;
+  }
+  .summary-tile .tile-sub {
+    margin-top: 4px;
+    font-size: 12.5px;
+    color: var(--text-light);
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">B</div>
+      <div>
+        <div class="brand-name">Best Value</div>
+        <span class="brand-sub">Facility Portal</span>
+      </div>
+    </div>
+    <div class="user-tag">
+      <span class="user-dot"></span>
+      <span id="user-info">…</span>
+    </div>
+    <button id="sign-out" class="sign-out">Sign out</button>
+  </header>
+
+  <main class="main" style="grid-column: 1 / -1;">
+    <div class="page-head">
+      <div>
+        <div class="page-eyebrow" id="facility-eyebrow">Your roster</div>
+        <h1 class="page-title" id="facility-title">Open shifts</h1>
+      </div>
+      <div class="page-actions">
+        <button class="btn btn-secondary" id="refresh-btn">Refresh</button>
+        <button class="btn btn-primary" id="new-shift-btn">+ Post Shift</button>
+      </div>
+    </div>
+
+    <div class="summary-strip">
+      <div class="summary-tile">
+        <div class="tile-label">Open right now</div>
+        <div class="tile-value" id="stat-open">—</div>
+        <div class="tile-sub">Waiting for a CNA</div>
+      </div>
+      <div class="summary-tile">
+        <div class="tile-label">Claimed</div>
+        <div class="tile-value" id="stat-claimed">—</div>
+        <div class="tile-sub">Covered by your team</div>
+      </div>
+      <div class="summary-tile">
+        <div class="tile-label">Completed</div>
+        <div class="tile-value" id="stat-done">—</div>
+        <div class="tile-sub">All time</div>
+      </div>
+    </div>
+
+    <div id="shifts-list" class="card"></div>
+  </main>
+</div>
+
+<!-- Shift modal -->
+<div id="shift-modal" class="modal-bg" hidden>
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">Post a new shift</div>
+      <button class="modal-close" data-close>×</button>
+    </div>
+    <div class="modal-body">
+      <form id="shift-form" class="form-grid">
+        <div class="full" id="facility-picker-wrap" hidden>
+          <label for="shift-facility">Facility</label>
+          <select id="shift-facility"></select>
+        </div>
+        <div>
+          <label for="shift-date">Date</label>
+          <input id="shift-date" type="date" required>
+        </div>
+        <div>
+          <label for="shift-rate">Hourly Rate ($)</label>
+          <input id="shift-rate" type="number" min="15" max="80" step="0.5" required>
+        </div>
+        <div>
+          <label for="shift-start">Start time</label>
+          <input id="shift-start" type="time" required>
+        </div>
+        <div>
+          <label for="shift-end">End time</label>
+          <input id="shift-end" type="time" required>
+        </div>
+        <div class="full">
+          <label for="shift-notes">Notes (optional)</label>
+          <textarea id="shift-notes" placeholder="e.g. Memory care unit, two CNAs already on shift"></textarea>
+        </div>
+        <div id="shift-error" class="error-msg full" hidden></div>
+      </form>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" data-close>Cancel</button>
+      <button id="shift-save" class="btn btn-primary">Post shift</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { readSession, clearSession, fmtDate, fmtTime12, durationHours, escapeHtml } from "/admin/admin.js";
+  import { apiList, apiAction } from "/facility/facility.js";
+
+  const session = readSession();
+  if (!session?.token) location.replace("/facility/");
+
+  let facilities = [];
+
+  document.getElementById("sign-out").addEventListener("click", () => {
+    clearSession();
+    location.replace("/facility/");
+  });
+
+  document.querySelectorAll("[data-close]").forEach((el) =>
+    el.addEventListener("click", () => (el.closest(".modal-bg").hidden = true))
+  );
+
+  document.getElementById("refresh-btn").addEventListener("click", loadShifts);
+
+  document.getElementById("new-shift-btn").addEventListener("click", () => {
+    if (!facilities.length) {
+      alert("Your account isn't linked to a facility yet. Contact Best Value to get set up.");
+      return;
+    }
+    const form = document.getElementById("shift-form");
+    form.reset();
+    document.getElementById("shift-error").hidden = true;
+    document.getElementById("shift-date").valueAsDate = new Date(Date.now() + 86400000);
+    const sel = document.getElementById("shift-facility");
+    sel.innerHTML = facilities
+      .map((f) => `<option value="${f.id}">${escapeHtml(f.name)}</option>`)
+      .join("");
+    document.getElementById("facility-picker-wrap").hidden = facilities.length <= 1;
+    document.getElementById("shift-modal").hidden = false;
+  });
+
+  document.getElementById("shift-save").addEventListener("click", async (e) => {
+    const errEl = document.getElementById("shift-error");
+    errEl.hidden = true;
+    const facilityId =
+      facilities.length === 1
+        ? facilities[0].id
+        : document.getElementById("shift-facility").value;
+    const payload = {
+      facilityId,
+      date: document.getElementById("shift-date").value,
+      startTime: document.getElementById("shift-start").value,
+      endTime: document.getElementById("shift-end").value,
+      hourlyRate: parseFloat(document.getElementById("shift-rate").value),
+      notes: document.getElementById("shift-notes").value.trim() || undefined,
+    };
+    if (!payload.facilityId || !payload.date || !payload.startTime || !payload.endTime || !payload.hourlyRate) {
+      errEl.textContent = "All fields except notes are required.";
+      errEl.hidden = false;
+      return;
+    }
+    try {
+      e.target.disabled = true;
+      await apiAction("createShift", payload);
+      document.getElementById("shift-modal").hidden = true;
+      await loadShifts();
+    } catch (err) {
+      errEl.textContent = err.message;
+      errEl.hidden = false;
+    } finally {
+      e.target.disabled = false;
+    }
+  });
+
+  async function loadShifts() {
+    const el = document.getElementById("shifts-list");
+    el.innerHTML = `<div class="empty"><div class="empty-text">Loading…</div></div>`;
+    try {
+      const { shifts } = await apiList("shifts");
+
+      const open = shifts.filter((s) => s.status === "open").length;
+      const claimed = shifts.filter((s) => s.status === "claimed").length;
+      const completed = shifts.filter((s) => s.status === "completed").length;
+      document.getElementById("stat-open").textContent = open;
+      document.getElementById("stat-claimed").textContent = claimed;
+      document.getElementById("stat-done").textContent = completed;
+
+      if (!shifts.length) {
+        el.innerHTML = `
+          <div class="empty">
+            <div class="empty-icon">⚡</div>
+            <div class="empty-title">No shifts posted yet</div>
+            <div class="empty-text">Click "+ Post Shift" to get your first shift on the board. CNAs see new shifts in real time.</div>
+          </div>`;
+        return;
+      }
+      el.innerHTML = shifts
+        .map((s) => {
+          const dur = durationHours(s.startTime, s.endTime);
+          const claimer = s.claimedByName
+            ? `<span>👤 <b>${escapeHtml(s.claimedByName)}</b></span><span>📞 <b>${escapeHtml(s.claimedByPhone || "—")}</b></span>`
+            : "";
+          return `
+            <div class="row">
+              <div class="row-icon">${escapeHtml((s.facilityName || "F").slice(0, 1).toUpperCase())}</div>
+              <div class="row-body">
+                <div class="row-title">${escapeHtml(fmtDate(s.date))} · ${escapeHtml(s.facilityName || "")}</div>
+                <div class="row-meta">
+                  <span>🕐 <b>${escapeHtml(fmtTime12(s.startTime))} – ${escapeHtml(fmtTime12(s.endTime))}</b> (${dur} hrs)</span>
+                  <span>💵 <b>$${s.hourlyRate}/hr</b></span>
+                  ${claimer}
+                </div>
+                ${s.notes ? `<div class="row-meta" style="margin-top:6px; font-style:italic;">${escapeHtml(s.notes)}</div>` : ""}
+              </div>
+              <span class="tag tag-${s.status}">${s.status}</span>
+              ${s.status === "open" ? `<button class="btn btn-danger" data-del="${s.id}">Cancel</button>` : ""}
+            </div>`;
+        })
+        .join("");
+
+      el.querySelectorAll("[data-del]").forEach((btn) =>
+        btn.addEventListener("click", async () => {
+          if (!confirm("Cancel this open shift?")) return;
+          btn.disabled = true;
+          try {
+            await apiAction("deleteShift", { shiftId: btn.dataset.del });
+            await loadShifts();
+          } catch (err) {
+            alert(err.message);
+            btn.disabled = false;
+          }
+        })
+      );
+    } catch (err) {
+      el.innerHTML = `<div class="empty"><div class="empty-text">Failed to load: ${escapeHtml(err.message)}</div></div>`;
+    }
+  }
+
+  // Bootstrap
+  (async () => {
+    try {
+      const who = await apiList("whoami");
+      facilities = who.facilities || [];
+      const names = facilities.map((f) => f.name).join(" · ") || "—";
+      document.getElementById("user-info").textContent = `${who.email} · ${names}`;
+      document.getElementById("facility-eyebrow").textContent =
+        facilities.length > 1 ? "All facilities" : "Your roster";
+      document.getElementById("facility-title").textContent =
+        facilities[0]?.name || "Open shifts";
+    } catch (err) {
+      clearSession();
+      location.replace("/facility/");
+      return;
+    }
+    await loadShifts();
+  })();
+</script>
+</body>
+</html>
