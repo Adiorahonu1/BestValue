@@ -3,7 +3,10 @@
 .env.*.local
 node_modules/
 .netlify/
-mobile-app/node_modules/
-mobile-app/.expo/
+mobile-app/
+scripts/
 __pycache__/
 *.pyc
+*.py
+docker-compose.yml
+deno.lock
